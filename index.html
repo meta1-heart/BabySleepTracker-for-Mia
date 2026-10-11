@@ -233,6 +233,7 @@ h2.tog.closed .chev{transform:rotate(-90deg);}
 .wRow .wn{color:var(--muted); font-size:12px; width:88px; text-align:right; font-variant-numeric:tabular-nums;}
 .wRow .out{color:var(--danger);}
 .wRow .ok{color:var(--teal);}
+.wMore{display:block; width:100%; font:inherit; font-size:13px; font-weight:600; color:var(--primary); background:none; border:none; padding:6px 0 10px;}
 
 /* --- tab bar --- */
 nav{
@@ -1407,6 +1408,20 @@ function ptLabels(pts, fmt, geo, color) {
   return out.join('');
 }
 
+/* Таблицы веса и роста: свежие измерения сверху, видно только последние M_SHOWN —
+   остальные под кнопкой, чтобы «Добавить» не уезжало далеко вниз. */
+const M_SHOWN = 5;
+const mOpen = {w: false, h: false};
+const mRows = (key, asc) => { const r = [...asc].reverse(); return mOpen[key] ? r : r.slice(0, M_SHOWN); };
+function mMore(tb, key, total, rerender) {
+  if (total <= M_SHOWN) return;
+  const b = document.createElement('button');
+  b.className = 'wMore';
+  b.textContent = mOpen[key] ? 'Свернуть ▴' : `Показать все · ещё ${total - M_SHOWN} ▾`;
+  b.onclick = () => { mOpen[key] = !mOpen[key]; rerender(); };
+  tb.appendChild(b);
+}
+
 function renderWeights() {
   const box = $('wChart'), tb = $('wTable');
   const ws = [...weights].sort((a, b) => a.t - b.t);
@@ -1416,7 +1431,7 @@ function renderWeights() {
     tb.innerHTML = '<p style="color:var(--muted);font-size:14px;">Пока нет измерений — добавь первое.</p>';
     return;
   }
-  for (const w of ws) {
+  for (const w of mRows('w', ws)) {
     const n = normAt(ageM(w.t));
     const out = w.kg < n.p3 || w.kg > n.p97;
     const row = document.createElement('div');
@@ -1428,6 +1443,7 @@ function renderWeights() {
     row.onclick = () => openW(w);
     tb.appendChild(row);
   }
+  mMore(tb, 'w', ws.length, renderWeights);
   const maxM = Math.max(ageM(Date.now()), ...ws.map(w => ageM(w.t)));
   const Xmax = Math.min(12, Math.max(2, Math.ceil(maxM + 0.5)));
   const W = 340, H = 200, L = 30, R = 10, T = 14, B = 22;
@@ -1618,7 +1634,7 @@ function renderHeights() {
     tb.innerHTML = '<p style="color:var(--muted);font-size:14px;">Пока нет измерений — добавь первое.</p>';
     return;
   }
-  for (const w of hs) {
+  for (const w of mRows('h', hs)) {
     const n = normAtH(ageM(w.t));
     const out = w.cm < n.p3 || w.cm > n.p97;
     const row = document.createElement('div');
@@ -1630,6 +1646,7 @@ function renderHeights() {
     row.onclick = () => openH(w);
     tb.appendChild(row);
   }
+  mMore(tb, 'h', hs.length, renderHeights);
   const maxM = Math.max(ageM(Date.now()), ...hs.map(w => ageM(w.t)));
   const Xmax = Math.min(12, Math.max(2, Math.ceil(maxM + 0.5)));
   const W = 340, H = 200, L = 30, R = 10, T = 14, B = 22;
