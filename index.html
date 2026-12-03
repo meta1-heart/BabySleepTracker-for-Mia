@@ -71,6 +71,7 @@ main{flex:1; overflow:hidden; position:relative;}
 #statusCard.sleep .quick{background:var(--night-text); color:var(--night);}
 #statusCard.awake .quick{background:var(--awake-text); color:var(--awake);}
 #statusCard .quick:active{transform:scale(.95);}
+#statusCard .quick:disabled{opacity:.5; transform:none;}   /* кулдаун после записи */
 #feedCard, #sleepCard{display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:13px 14px; margin-top:10px;}
 #feedCard .ico, #sleepCard .ico{font-size:22px;}
 #feedCard .main, #sleepCard .main{flex:1;}
@@ -122,6 +123,10 @@ main{flex:1; overflow:hidden; position:relative;}
 .todoRow .mv.off{opacity:.25; pointer-events:none;}
 #todoHead{display:flex; align-items:baseline; justify-content:space-between;}
 #todoEditBtn{font-size:13px; color:var(--primary); font-weight:600; background:none; border:none; font-family:inherit;}
+/* переключатель из двух кнопок: дела сегодня/вчера, период графиков веса и роста */
+.duo{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;}
+.duo button{font:inherit; font-size:14px; font-weight:600; padding:9px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); color:var(--text);}
+.duo button.on{border-color:var(--primary); background:var(--primary-soft); color:var(--primary);}
 #todoAdd{display:flex; gap:8px; margin-top:4px;}
 #todoAdd input{flex:1; font:inherit; font-size:16px; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--text);}
 #todoAdd button{font:inherit; font-weight:600; padding:10px 16px; border-radius:12px; border:none; background:var(--primary); color:#fff;}
@@ -334,8 +339,12 @@ nav svg{width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.
       <div id="sleepCard" class="hidden"></div>
       <div id="feedCard" class="hidden"></div>
       <div id="todoHead">
-        <h2>Дела на сегодня</h2>
+        <h2 id="todoTitle">Дела на сегодня</h2>
         <button id="todoEditBtn">изменить</button>
+      </div>
+      <div id="todoDays" class="duo hidden">
+        <button id="todoPrevBtn">Вчера</button>
+        <button id="todoTodayBtn">Сегодня</button>
       </div>
       <div id="todoList"></div>
       <div id="todoAdd" class="hidden">
@@ -427,6 +436,10 @@ nav svg{width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.
 
       <h2 class="tog" data-sec="secW">Вес<span class="chev">▾</span></h2>
       <div class="sec" id="secW">
+        <div class="duo" data-range="w">
+          <button data-r="month">Последний месяц</button>
+          <button data-r="all">Всё время</button>
+        </div>
         <div id="wChart"></div>
         <div id="wTable"></div>
         <button class="primaryBtn" id="wAddBtn" style="margin-top:4px;">＋ Добавить вес</button>
@@ -434,6 +447,10 @@ nav svg{width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.
 
       <h2 class="tog" data-sec="secH">Рост<span class="chev">▾</span></h2>
       <div class="sec" id="secH">
+        <div class="duo" data-range="h">
+          <button data-r="month">Последний месяц</button>
+          <button data-r="all">Всё время</button>
+        </div>
         <div id="hChart"></div>
         <div id="hTable"></div>
         <button class="primaryBtn" id="hAddBtn" style="margin-top:4px;">＋ Добавить рост</button>
@@ -659,10 +676,8 @@ const dayLabel = dk => {
 /* ---------- state ---------- */
 let events = [];       // desc by t
 let todos = [];
-let checks = {};
 let author = localStorage.getItem('author');
 let curPanel = 0;
-let unsubChecks = null;
 let curDay = dayKey(Date.now());
 
 $('age').textContent = ageStr();
@@ -698,28 +713,25 @@ let allChecks = {};
 onSnapshot(collection(db, 'todoChecks'), snap => {
   allChecks = {};
   snap.docs.forEach(d => allChecks[d.id] = d.data() || {});
+  renderTodos();
   renderStats();
   renderHistory();
 });
 
-function subChecks() {
-  if (unsubChecks) unsubChecks();
-  unsubChecks = onSnapshot(doc(db, 'todoChecks', curDay), s => {
-    checks = s.data() || {};
-    renderTodos();
-  });
-}
-subChecks();
-
-setInterval(() => {
+function tick() {
   const dk = dayKey(Date.now());
-  if (dk !== curDay) { curDay = dk; subChecks(); renderAll(); $('age').textContent = ageStr(); }
+  if (dk !== curDay) { curDay = dk; todoPrev = false; renderTodos(); renderAll(); $('age').textContent = ageStr(); }
+  else if (prevDayOpen() === $('todoDays').classList.contains('hidden')) renderTodos();   // окно «вчера» открылось или закрылось
   renderStatus();
-}, 30000);
+}
+setInterval(tick, 30000);
+// телефон замораживает таймер в фоне — при возврате сразу сверяем день
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
 /* ---------- status ---------- */
 const ICO_MOON = `<svg class="qi" viewBox="0 0 24 24"><path d="M20.5 14.8A8.6 8.6 0 0 1 9.2 3.5a8.6 8.6 0 1 0 11.3 11.3z"/></svg>`;
 const ICO_SUN = `<svg class="qi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>`;
+const ICO_OK = `<svg class="qi" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 function lastState() {
   for (const e of events) {
     if (e.type === 'sleep') return {s: 'sleep', t: e.t, id: e.id};
@@ -727,8 +739,15 @@ function lastState() {
   }
   return null;
 }
+// 2 минуты после записи быстрые кнопки (сон и кормление) заблокированы: ночью легко
+// нажать дважды и получить две записи подряд. Состояние считается от времени последней
+// записи, а не от тапа — значит держится и на втором телефоне.
+const LOCK_MS = 2 * 60 * 1000;
+let sleepLockTimer = null;
+
 function renderStatus() {
   const card = $('statusCard');
+  clearTimeout(sleepLockTimer);
   const st = lastState();
   renderSleepCard();
   renderFeedCard();
@@ -737,7 +756,12 @@ function renderStatus() {
     card.innerHTML = `<div class="big">🌙</div><div class="label">Пока нет записей</div><div class="since">нажми ＋ чтобы добавить первую</div>`;
     return;
   }
-  const dur = fmtDur(Date.now() - st.t);
+  const ago = Date.now() - st.t;
+  const dur = fmtDur(ago);
+  // abs: запись, по ошибке внесённая далеко в будущее, не должна запирать кнопку надолго
+  const locked = Math.abs(ago) < LOCK_MS;
+  if (locked) sleepLockTimer = setTimeout(renderStatus, LOCK_MS - ago + 200);
+  const quick = (ico, txt) => `<button class="quick" id="quickBtn"${locked ? ' disabled' : ''}>${locked ? ICO_OK + 'Записано' : ico + txt}</button>`;
   const prevMs = durationsByEvent().get(st.id);
   const prev = prevMs ? `<div class="prev">до этого ${st.s === 'sleep' ? 'бодрствовала' : 'спала'} ${fmtDur(prevMs)}</div>` : '';
   if (st.s === 'sleep') {
@@ -752,13 +776,13 @@ function renderStatus() {
        <span class="zzz" style="top:26%;right:30%;animation-delay:2.2s;">z</span>
        <div class="big">🌙</div><div class="label">Мия спит</div>
        <div class="since">уже ${dur} · с ${fmtTime(st.t)}</div>${prev}
-       <button class="quick" id="quickBtn">${ICO_SUN}Проснулась</button>`;
+       ${quick(ICO_SUN, 'Проснулась')}`;
   } else {
     card.className = 'awake';
     card.innerHTML =
       `<div class="big"><span id="sunwrap">☀️</span></div><div class="label">Мия бодрствует</div>
        <div class="since">уже ${dur} · с ${fmtTime(st.t)}</div>${prev}
-       <button class="quick" id="quickBtn">${ICO_MOON}Уснула</button>`;
+       ${quick(ICO_MOON, 'Уснула')}`;
   }
   const qb = $('quickBtn');
   if (qb) qb.onclick = async () => {
@@ -781,10 +805,6 @@ function renderSleepCard() {
     <div class="d">${fmtTime(last[0])}–${fmtTime(last[1])}</div>`;
 }
 
-// 2 минуты после записи кнопка заблокирована: ночью легко нажать дважды
-// и получить два кормления подряд. Состояние считается от времени последнего
-// кормления, а не от тапа — значит держится и на втором телефоне.
-const FEED_LOCK_MS = 2 * 60 * 1000;
 let feedLockTimer = null;
 
 function renderFeedCard() {
@@ -801,8 +821,8 @@ function renderFeedCard() {
   const nx = (isBr && (sd === 'L' || sd === 'R')) ? (sd === 'L' ? 'R' : 'L') : null;
   const acc = x => x === 'L' ? 'левую' : 'правую';
   const instr = x => x === 'L' ? 'ЛЕВОЙ' : 'ПРАВОЙ';
-  const locked = ago < FEED_LOCK_MS;
-  if (locked) feedLockTimer = setTimeout(renderFeedCard, FEED_LOCK_MS - ago + 200);
+  const locked = ago < LOCK_MS;
+  if (locked) feedLockTimer = setTimeout(renderFeedCard, LOCK_MS - ago + 200);
   const what = nx
     ? (locked
       // только что записали — зелёным, какой грудью кормить сейчас
@@ -835,6 +855,12 @@ function renderFeedCard() {
 
 /* ---------- todo ---------- */
 let todoEdit = false;
+// после полуночи до PREV_DAY_UNTIL часов можно доотметить дела за вчера
+const PREV_DAY_UNTIL = 2;
+let todoPrev = false;   // сейчас открыт вчерашний список
+const prevDayOpen = () => new Date().getHours() < PREV_DAY_UNTIL;
+$('todoPrevBtn').onclick = () => { todoPrev = true; renderTodos(); };
+$('todoTodayBtn').onclick = () => { todoPrev = false; renderTodos(); };
 $('todoEditBtn').onclick = () => {
   todoEdit = !todoEdit;
   $('todoEditBtn').textContent = todoEdit ? 'готово' : 'изменить';
@@ -851,6 +877,14 @@ const isDone = v => v === true || (!!v && typeof v === 'object' && v.v === true)
 function renderTodos() {
   const box = $('todoList');
   box.innerHTML = '';
+  const open = prevDayOpen();
+  if (!open) todoPrev = false;
+  $('todoDays').classList.toggle('hidden', !open);
+  $('todoPrevBtn').classList.toggle('on', todoPrev);
+  $('todoTodayBtn').classList.toggle('on', !todoPrev);
+  $('todoTitle').textContent = todoPrev ? 'Дела за вчера' : 'Дела на сегодня';
+  const dk = todoPrev ? shiftDay(curDay, -1) : curDay;
+  const checks = allChecks[dk] || {};
   // в обычном режиме выполненные уходят вниз; в режиме редактирования — базовый порядок
   const list = todoEdit ? [...todos]
     : [...todos].sort((a, b) => ((isDone(checks[a.id]) ? 1 : 0) - (isDone(checks[b.id]) ? 1 : 0)) || (a.order - b.order));
@@ -868,7 +902,7 @@ function renderTodos() {
       if (e.target.classList.contains('up')) { swapTodo(i, i - 1); return; }
       if (e.target.classList.contains('dn')) { swapTodo(i, i + 1); return; }
       if (todoEdit) return;
-      setDoc(doc(db, 'todoChecks', curDay), {[td.id]: {v: !done, t: Date.now(), a: author}}, {merge: true});
+      setDoc(doc(db, 'todoChecks', dk), {[td.id]: {v: !done, t: Date.now(), a: author}}, {merge: true});
     };
     box.appendChild(row);
   });
@@ -908,7 +942,8 @@ function historyItems() {
     for (const [id, v] of Object.entries(allChecks[dk] || {})) {
       if (!v || typeof v !== 'object' || !v.t) continue;   // старые записи без времени пропускаем
       const td = todos.find(x => x.id === id);
-      list.push({kind: 'td', t: v.t, author: v.a, on: v.v === true, title: td ? td.title : 'Дело'});
+      list.push({kind: 'td', t: v.t, author: v.a, on: v.v === true, title: td ? td.title : 'Дело',
+        late: dayKey(v.t) !== dk ? dk : null});   // отмечено после полуночи за прошлый день
     }
   }
   return list.sort((a, b) => b.t - a.t);
@@ -943,7 +978,7 @@ function renderHistory() {
     } else {
       row.className = 'evRow tdEv';
       row.innerHTML = `<div class="ico">${it.on ? '✅' : '⬜️'}</div>
-        <div class="lbl"><span class="tdt"></span> <span class="sfx">${it.on ? 'отмечено' : 'снята отметка'}</span></div>
+        <div class="lbl"><span class="tdt"></span> <span class="sfx">${it.on ? 'отмечено' : 'снята отметка'}${it.late ? ' за ' + new Date(it.late + 'T12:00').toLocaleDateString('ru-RU', {day:'numeric', month:'long'}) : ''}</span></div>
         <div class="tm">${fmtTime(it.t)}</div>${badge}`;
       row.querySelector('.tdt').textContent = it.title;
     }
@@ -1422,10 +1457,89 @@ function mMore(tb, key, total, rerender) {
   tb.appendChild(b);
 }
 
+/* Общий график веса и роста: точки + коридор ВОЗ.
+   «Последний месяц» — месяц до последнего измерения (если в нём одна точка, окно
+   растягивается до предыдущей); шкала подогнана под точки, чтобы была видна динамика. */
+const gRange = {w: localStorage.getItem('range_w') || 'month', h: localStorage.getItem('range_h') || 'month'};
+document.querySelectorAll('[data-range] button').forEach(b => b.onclick = () => {
+  const key = b.parentElement.dataset.range;
+  gRange[key] = b.dataset.r;
+  localStorage.setItem('range_' + key, b.dataset.r);
+  (key === 'w' ? renderWeights : renderHeights)();
+});
+function growthChart(key, data, o) {      // data: [{m: возраст в мес, v}] по возрастанию
+  const month = gRange[key] === 'month';
+  document.querySelectorAll(`[data-range="${key}"] button`).forEach(b => b.classList.toggle('on', b.dataset.r === gRange[key]));
+  const W = 340, H = 200, L = 30, R = 10, T = 14, B = 22;
+  let x0 = 0, x1, shown = data, ymin, ymax, step;
+  if (month) {
+    const last = data[data.length - 1].m;
+    const from = Math.min(last - 1, data.length > 1 ? data[data.length - 2].m : last);
+    const padX = (last - from) * 0.05;
+    x0 = from - padX; x1 = last + padX;
+    shown = data.filter(p => p.m >= x0);
+    const vs = shown.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
+    const span = Math.max((hi - lo) * 1.4, o.minSpan);
+    ymin = (lo + hi - span) / 2; ymax = (lo + hi + span) / 2;
+    step = [0.1, 0.2, 0.5, 1, 2, 5, 10].find(s => span / s <= 6) || 20;
+  } else {
+    x1 = Math.min(12, Math.max(2, Math.ceil(Math.max(ageM(Date.now()), ...data.map(p => p.m)) + 0.5)));
+    const vs = data.map(p => p.v);
+    for (let m = 0; m <= x1; m += 0.5) { const n = o.norm(m); vs.push(n.p3, n.p97); }
+    [ymin, ymax, step] = o.allScale(Math.min(...vs), Math.max(...vs));
+  }
+  const xs = m => L + (m - x0) / (x1 - x0) * (W - L - R);
+  const ys = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
+  const at = (m, v) => `${xs(m).toFixed(1)},${ys(v).toFixed(1)}`;
+  const up = [], dn = [], md = [];
+  let mdSeen = false;
+  const b0 = Math.max(0, x0), b1 = Math.min(12, x1);     // таблица ВОЗ — только до года
+  const N = b1 > b0 ? Math.ceil((b1 - b0) * 4) : -1;
+  for (let i = 0; i <= N; i++) {
+    const m = b0 + (b1 - b0) * i / N, n = o.norm(m);
+    up.push(at(m, n.p97)); dn.unshift(at(m, n.p3)); md.push(at(m, n.p50));
+    if (n.p50 >= ymin && n.p50 <= ymax) mdSeen = true;
+  }
+  let grid = '';
+  for (let i = Math.ceil(ymin / step - 1e-6); i * step <= ymax + 1e-6; i++) {
+    const v = i * step, y = ys(v);
+    grid += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
+      <text x="${L - 5}" y="${(y + 3).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="end">${v.toFixed(step < 1 ? 1 : 0).replace('.', ',')}</text>`;
+  }
+  let xt = '';
+  const tickX = (m, s) => xt += `<text x="${xs(m).toFixed(1)}" y="${H - 6}" font-size="9" fill="var(--muted)" text-anchor="middle">${s}</text>`;
+  if (month) {      // даты через неделю назад от последнего измерения (реже, если окно растянуто)
+    const last = data[data.length - 1].m, st = 7 * Math.ceil((x1 - x0) * 30.4375 / 35) * 86400000 / MONTH_MS;
+    for (let m = last; m >= x0; m -= st) {
+      const d = new Date(BIRTH.getTime() + m * MONTH_MS);
+      tickX(m, `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`);
+    }
+  } else for (let m = 0; m <= x1; m++) tickX(m, m + 'м');
+  const px = p => Math.min(p.m, x1);
+  const pts = shown.map(p => [xs(px(p)), ys(p.v), p.v]);
+  const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${o.color}"/>`).join('')
+    + ptLabels(pts, o.fmt, {W, L, R, T, H, B}, 'var(--text)');
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <clipPath id="${key}Clip"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath>
+    ${grid}
+    <g clip-path="url(#${key}Clip)">
+      <polygon points="${up.join(' ')} ${dn.join(' ')}" fill="${o.color}" opacity="0.12"/>
+      <polyline points="${md.join(' ')}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 4" opacity="0.7"/>
+      ${data.length > 1 ? `<polyline points="${data.map(p => at(px(p), p.v)).join(' ')}" fill="none" stroke="${o.color}" stroke-width="2"/>` : ''}
+    </g>
+    ${dots}${xt}
+  </svg>
+  <div class="legend">
+    ${N >= 0 ? `<span><span class="sw" style="background:${o.color};opacity:.25"></span>норма ВОЗ P3–P97, девочки</span>` : ''}
+    ${mdSeen ? '<span><span style="display:inline-block;width:14px;border-top:1.5px dashed var(--muted);"></span>медиана</span>' : ''}
+  </div>`;
+}
+
 function renderWeights() {
   const box = $('wChart'), tb = $('wTable');
   const ws = [...weights].sort((a, b) => a.t - b.t);
   tb.innerHTML = '';
+  document.querySelector('[data-range="w"]').classList.toggle('hidden', !ws.length);
   if (!ws.length) {
     box.innerHTML = '';
     tb.innerHTML = '<p style="color:var(--muted);font-size:14px;">Пока нет измерений — добавь первое.</p>';
@@ -1444,44 +1558,10 @@ function renderWeights() {
     tb.appendChild(row);
   }
   mMore(tb, 'w', ws.length, renderWeights);
-  const maxM = Math.max(ageM(Date.now()), ...ws.map(w => ageM(w.t)));
-  const Xmax = Math.min(12, Math.max(2, Math.ceil(maxM + 0.5)));
-  const W = 340, H = 200, L = 30, R = 10, T = 14, B = 22;
-  let ymin = Infinity, ymax = -Infinity;
-  for (let m = 0; m <= Xmax; m += 0.5) { const n = normAt(m); ymin = Math.min(ymin, n.p3); ymax = Math.max(ymax, n.p97); }
-  for (const w of ws) { ymin = Math.min(ymin, w.kg); ymax = Math.max(ymax, w.kg); }
-  ymin = Math.max(0, Math.floor((ymin - 0.3) * 2) / 2); ymax = Math.ceil((ymax + 0.3) * 2) / 2;
-  const xs = m => L + m / Xmax * (W - L - R);
-  const ys = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
-  const up = [], dn = [], md = [];
-  for (let m = 0; m <= Xmax + 0.001; m += 0.25) {
-    const n = normAt(m);
-    up.push(`${xs(m).toFixed(1)},${ys(n.p97).toFixed(1)}`);
-    dn.unshift(`${xs(m).toFixed(1)},${ys(n.p3).toFixed(1)}`);
-    md.push(`${xs(m).toFixed(1)},${ys(n.p50).toFixed(1)}`);
-  }
-  let grid = '';
-  for (let v = Math.ceil(ymin); v <= Math.floor(ymax); v++)
-    grid += `<line x1="${L}" y1="${ys(v).toFixed(1)}" x2="${W - R}" y2="${ys(v).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
-      <text x="${L - 5}" y="${(ys(v) + 3).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="end">${v}</text>`;
-  let xt = '';
-  for (let m = 0; m <= Xmax; m++)
-    xt += `<text x="${xs(m).toFixed(1)}" y="${H - 6}" font-size="9" fill="var(--muted)" text-anchor="middle">${m}м</text>`;
-  const pts = ws.map(w => [xs(Math.min(ageM(w.t), Xmax)), ys(w.kg), w.kg]);
-  const line = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="var(--primary)"/>`).join('')
-    + ptLabels(pts, kgF, {W, L, R, T, H, B}, 'var(--text)');
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-    ${grid}
-    <polygon points="${up.join(' ')} ${dn.join(' ')}" fill="var(--primary)" opacity="0.12"/>
-    <polyline points="${md.join(' ')}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 4" opacity="0.7"/>
-    ${pts.length > 1 ? `<polyline points="${line}" fill="none" stroke="var(--primary)" stroke-width="2"/>` : ''}
-    ${dots}${xt}
-  </svg>
-  <div class="legend">
-    <span><span class="sw" style="background:var(--primary);opacity:.25"></span>норма ВОЗ P3–P97, девочки</span>
-    <span><span style="display:inline-block;width:14px;border-top:1.5px dashed var(--muted);"></span>медиана</span>
-  </div>`;
+  box.innerHTML = growthChart('w', ws.map(w => ({m: ageM(w.t), v: w.kg})), {
+    norm: normAt, fmt: kgF, color: 'var(--primary)', minSpan: 0.6,
+    allScale: (lo, hi) => [Math.max(0, Math.floor((lo - 0.3) * 2) / 2), Math.ceil((hi + 0.3) * 2) / 2, 1]
+  });
 }
 function renderTodoStats() {
   const N = statPeriod === 'month' ? 28 : 7;
@@ -1629,6 +1709,7 @@ function renderHeights() {
   const box = $('hChart'), tb = $('hTable');
   const hs = [...heights].sort((a, b) => a.t - b.t);
   tb.innerHTML = '';
+  document.querySelector('[data-range="h"]').classList.toggle('hidden', !hs.length);
   if (!hs.length) {
     box.innerHTML = '';
     tb.innerHTML = '<p style="color:var(--muted);font-size:14px;">Пока нет измерений — добавь первое.</p>';
@@ -1647,45 +1728,10 @@ function renderHeights() {
     tb.appendChild(row);
   }
   mMore(tb, 'h', hs.length, renderHeights);
-  const maxM = Math.max(ageM(Date.now()), ...hs.map(w => ageM(w.t)));
-  const Xmax = Math.min(12, Math.max(2, Math.ceil(maxM + 0.5)));
-  const W = 340, H = 200, L = 30, R = 10, T = 14, B = 22;
-  let ymin = Infinity, ymax = -Infinity;
-  for (let m = 0; m <= Xmax; m += 0.5) { const n = normAtH(m); ymin = Math.min(ymin, n.p3); ymax = Math.max(ymax, n.p97); }
-  for (const w of hs) { ymin = Math.min(ymin, w.cm); ymax = Math.max(ymax, w.cm); }
-  ymin = Math.floor(ymin - 1); ymax = Math.ceil(ymax + 1);
-  const xs = m => L + m / Xmax * (W - L - R);
-  const ys = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
-  const up = [], dn = [], md = [];
-  for (let m = 0; m <= Xmax + 0.001; m += 0.25) {
-    const n = normAtH(m);
-    up.push(`${xs(m).toFixed(1)},${ys(n.p97).toFixed(1)}`);
-    dn.unshift(`${xs(m).toFixed(1)},${ys(n.p3).toFixed(1)}`);
-    md.push(`${xs(m).toFixed(1)},${ys(n.p50).toFixed(1)}`);
-  }
-  let grid = '';
-  const step = (ymax - ymin) > 18 ? 10 : 5;
-  for (let v = Math.ceil(ymin / step) * step; v <= ymax; v += step)
-    grid += `<line x1="${L}" y1="${ys(v).toFixed(1)}" x2="${W - R}" y2="${ys(v).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
-      <text x="${L - 5}" y="${(ys(v) + 3).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="end">${v}</text>`;
-  let xt = '';
-  for (let m = 0; m <= Xmax; m++)
-    xt += `<text x="${xs(m).toFixed(1)}" y="${H - 6}" font-size="9" fill="var(--muted)" text-anchor="middle">${m}м</text>`;
-  const pts = hs.map(w => [xs(Math.min(ageM(w.t), Xmax)), ys(w.cm), w.cm]);
-  const line = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="var(--teal)"/>`).join('')
-    + ptLabels(pts, cmF, {W, L, R, T, H, B}, 'var(--text)');
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-    ${grid}
-    <polygon points="${up.join(' ')} ${dn.join(' ')}" fill="var(--teal)" opacity="0.12"/>
-    <polyline points="${md.join(' ')}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 4" opacity="0.7"/>
-    ${pts.length > 1 ? `<polyline points="${line}" fill="none" stroke="var(--teal)" stroke-width="2"/>` : ''}
-    ${dots}${xt}
-  </svg>
-  <div class="legend">
-    <span><span class="sw" style="background:var(--teal);opacity:.25"></span>норма ВОЗ P3–P97, девочки</span>
-    <span><span style="display:inline-block;width:14px;border-top:1.5px dashed var(--muted);"></span>медиана</span>
-  </div>`;
+  box.innerHTML = growthChart('h', hs.map(w => ({m: ageM(w.t), v: w.cm})), {
+    norm: normAtH, fmt: cmF, color: 'var(--teal)', minSpan: 3,
+    allScale: (lo, hi) => { const a = Math.floor(lo - 1), b = Math.ceil(hi + 1); return [a, b, b - a > 18 ? 10 : 5]; }
+  });
 }
 let hEdit = null;
 function openH(w) {
