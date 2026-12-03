@@ -16,7 +16,7 @@
   --bg:#F7F5FC; --card:#FFFFFF; --text:#2A2440; --muted:#8B85A3; --line:#ECEAF4;
   --primary:#6C60D8; --primary-soft:#EEECFB;
   --night:#2E2A5C; --night-text:#EDEBFF;
-  --awake:#FFF1D0; --awake-text:#8A5B08;
+  --awake:#FFF1D0; --awake-text:#8A5B08; --awake-glow:rgba(138,91,8,.1); --awake-ring:rgba(138,91,8,.35);
   --teal:#0F6E56; --teal-soft:#E1F5EE; --teal-glow:rgba(15,110,86,.25);
   --pink:#993556; --pink-soft:#FBEAF0;
   --amber:#B97A10; --amber-soft:#FAEEDA;
@@ -28,7 +28,7 @@
     --bg:#17152A; --card:#221F3B; --text:#EFEDFA; --muted:#9A94B8; --line:#322E52;
     --primary:#9C92F0; --primary-soft:#2C2850;
     --night:#262253; --night-text:#EDEBFF;
-    --awake:#3A3050; --awake-text:#FFD98A;
+    --awake:#3A3050; --awake-text:#FFD98A; --awake-glow:rgba(255,217,138,.1); --awake-ring:rgba(255,217,138,.35);
     --teal:#5DCAA5; --teal-soft:#173B31; --teal-glow:rgba(93,202,165,.28);
     --pink:#ED93B1; --pink-soft:#3D2230;
     --amber:#FAC775; --amber-soft:#3B3020;
@@ -71,7 +71,13 @@ main{flex:1; overflow:hidden; position:relative;}
 #statusCard.sleep .quick{background:var(--night-text); color:var(--night);}
 #statusCard.awake .quick{background:var(--awake-text); color:var(--awake);}
 #statusCard .quick:active{transform:scale(.95);}
-#statusCard .quick:disabled{opacity:.5; transform:none;}   /* кулдаун после записи */
+/* кулдаун после записи — как у кормления: мягкий фон и пульсирующая обводка, в цветах карточки */
+#statusCard .quick:disabled{
+  transform:none; border:1.5px solid currentColor; padding:9.5px 22.5px;
+  animation:lockRing 2.2s ease-out infinite;
+}
+#statusCard.sleep .quick:disabled{background:rgba(237,235,255,.12); color:var(--night-text); --glow:rgba(237,235,255,.35);}
+#statusCard.awake .quick:disabled{background:var(--awake-glow); color:var(--awake-text); --glow:var(--awake-ring);}
 #feedCard, #sleepCard{display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:13px 14px; margin-top:10px;}
 #feedCard .ico, #sleepCard .ico{font-size:22px;}
 #feedCard .main, #sleepCard .main{flex:1;}
@@ -94,11 +100,11 @@ main{flex:1; overflow:hidden; position:relative;}
    какой грудью кормим ПРЯМО СЕЙЧАС. Пульсирующая обводка — что таймер идёт. */
 #feedCard .sideBtn.now{
   border-color:var(--teal); background:var(--teal-soft); color:var(--teal);
-  animation:feedRing 2.2s ease-out infinite;
+  animation:lockRing 2.2s ease-out infinite;
 }
 #feedCard .sideBtn:disabled{opacity:1;}
-@keyframes feedRing{
-  0%{box-shadow:0 0 0 0 var(--teal-glow);}
+@keyframes lockRing{
+  0%{box-shadow:0 0 0 0 var(--glow, var(--teal-glow));}
   70%{box-shadow:0 0 0 8px rgba(0,0,0,0);}
   100%{box-shadow:0 0 0 0 rgba(0,0,0,0);}
 }
@@ -731,7 +737,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
 /* ---------- status ---------- */
 const ICO_MOON = `<svg class="qi" viewBox="0 0 24 24"><path d="M20.5 14.8A8.6 8.6 0 0 1 9.2 3.5a8.6 8.6 0 1 0 11.3 11.3z"/></svg>`;
 const ICO_SUN = `<svg class="qi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>`;
-const ICO_OK = `<svg class="qi" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 function lastState() {
   for (const e of events) {
     if (e.type === 'sleep') return {s: 'sleep', t: e.t, id: e.id};
@@ -761,7 +766,7 @@ function renderStatus() {
   // abs: запись, по ошибке внесённая далеко в будущее, не должна запирать кнопку надолго
   const locked = Math.abs(ago) < LOCK_MS;
   if (locked) sleepLockTimer = setTimeout(renderStatus, LOCK_MS - ago + 200);
-  const quick = (ico, txt) => `<button class="quick" id="quickBtn"${locked ? ' disabled' : ''}>${locked ? ICO_OK + 'Записано' : ico + txt}</button>`;
+  const quick = (ico, txt) => `<button class="quick" id="quickBtn"${locked ? ' disabled' : ''}>${ico}${txt}</button>`;
   const prevMs = durationsByEvent().get(st.id);
   const prev = prevMs ? `<div class="prev">до этого ${st.s === 'sleep' ? 'бодрствовала' : 'спала'} ${fmtDur(prevMs)}</div>` : '';
   if (st.s === 'sleep') {
