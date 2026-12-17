@@ -642,7 +642,7 @@ const plural = (n, one, few, many) => {
 /* Возраст на момент t — один формат для главного экрана и заметок веса/роста.
    Месяцы календарные: 9-го числа исполняется ровно N мес.
    До месяца: «2 нед 3 дня»; до года: «3 мес 3 нед (16 нед)» — полные недели
-   в скобках только на главном (full) и только до полугода; дальше «1 год 2 мес». */
+   в скобках только на главном (full); после года «1 год 2 мес». */
 function ageStr(t = Date.now(), full = true) {
   const now = new Date(t); now.setHours(0, 0, 0, 0);
   const days = Math.round((now - BIRTH) / 86400000);
@@ -666,7 +666,7 @@ function ageStr(t = Date.now(), full = true) {
   }
   const w = Math.floor(Math.round((now - monthDay(mo)) / 86400000) / 7);
   let s = `${mo} мес` + (w ? ` ${w} нед` : '');
-  if (full && mo < 6) s += ` (${Math.floor(days / 7)} нед)`;
+  if (full) s += ` (${Math.floor(days / 7)} нед)`;
   return s;
 }
 const dayLabel = dk => {
